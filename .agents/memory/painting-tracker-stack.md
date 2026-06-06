@@ -11,7 +11,7 @@ description: Key architecture, file locations, and design decisions for the Pain
 - DB schema: `lib/db/src/schema/index.ts`
 - Generated hooks: `lib/api-client-react/src/generated/api.ts`
 - API routes: `artifacts/api-server/src/routes/`
-- Frontend pages: `artifacts/painting-tracker/src/pages/`
+- Frontend pages: `artifacts/tg-seller/src/pages/` (Telegram Mini App — АртМаркет)
 
 ## Decisions
 

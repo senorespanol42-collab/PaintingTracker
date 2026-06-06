@@ -418,6 +418,20 @@ export default function Settings() {
         </div>
       </div>
 
+      {/* Manager-only warning */}
+      <div className="px-4 mb-3">
+        <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3">
+          <AlertCircle size={18} className="text-amber-500 flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-semibold text-amber-800">Раздел для менеджера</p>
+            <p className="text-xs text-amber-700 mt-0.5 leading-relaxed">
+              Здесь хранятся ключи доступа к платформам для публикации работ.
+              Художнику этот раздел не нужен — он предназначен только для администратора магазина.
+            </p>
+          </div>
+        </div>
+      </div>
+
       <div className="px-4 space-y-3">
         {isLoading ? (
           Array.from({ length: 6 }).map((_, i) => (

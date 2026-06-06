@@ -103,5 +103,101 @@ router.delete("/:platform", async (req, res): Promise<void> => {
   res.status(204).send();
 });
 
+// ─── connection test ──────────────────────────────────────────────
+router.post("/:platform/test", async (req, res): Promise<void> => {
+  const platform = req.params.platform;
+  if (!PLATFORM_KEYS[platform]) {
+    res.status(400).json({ error: "Unknown platform" });
+    return;
+  }
+
+  const [row] = await db
+    .select()
+    .from(platformSettingsTable)
+    .where(eq(platformSettingsTable.platform, platform));
+
+  const creds = (row?.credentials as Record<string, string>) ?? {};
+  const required = PLATFORM_KEYS[platform];
+  const missing = required.filter((k) => !creds[k]);
+
+  if (missing.length > 0) {
+    res.json({ ok: false, info: null, error: `Не заполнены поля: ${missing.join(", ")}` });
+    return;
+  }
+
+  try {
+    let info: string;
+
+    if (platform === "telegram") {
+      const r = await fetch(`https://api.telegram.org/bot${creds.bot_token}/getMe`);
+      const d = await r.json() as { ok: boolean; result?: { first_name: string; username: string }; description?: string };
+      if (!d.ok) throw new Error(d.description ?? "Telegram API error");
+      info = `Бот: @${d.result!.username} (${d.result!.first_name})`;
+
+    } else if (platform === "vk") {
+      const r = await fetch(
+        `https://api.vk.com/method/groups.getById?group_id=${creds.group_id}&access_token=${creds.access_token}&v=5.131`
+      );
+      const d = await r.json() as { response?: Array<{ name: string; screen_name: string }>; error?: { error_msg: string } };
+      if (d.error) throw new Error(d.error.error_msg);
+      const g = d.response![0];
+      info = `Группа: ${g.name} (@${g.screen_name})`;
+
+    } else if (platform === "avito") {
+      const tokenRes = await fetch("https://api.avito.ru/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          client_id: creds.client_id,
+          client_secret: creds.client_secret,
+        }),
+      });
+      const tokenData = await tokenRes.json() as { access_token?: string; error_description?: string; error?: string };
+      if (!tokenData.access_token) throw new Error(tokenData.error_description ?? tokenData.error ?? "Auth failed");
+
+      const selfRes = await fetch("https://api.avito.ru/core/v1/accounts/self", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      const selfData = await selfRes.json() as { id?: number; name?: string; email?: string; error?: { message: string } };
+      if (selfData.error) throw new Error(selfData.error.message);
+      info = `Аккаунт: ${selfData.name ?? selfData.email ?? selfData.id}`;
+
+    } else if (platform === "artmajeur") {
+      const credentials = Buffer.from(`${creds.username}:${creds.api_key}`).toString("base64");
+      const r = await fetch(`https://www.artmajeur.com/api/v1/artists/${creds.artist_id}`, {
+        headers: { Authorization: `Basic ${credentials}` },
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}: ${r.statusText}`);
+      const d = await r.json() as { username?: string; fullname?: string; error?: string };
+      if (d.error) throw new Error(d.error);
+      info = `Художник: ${d.fullname ?? d.username ?? creds.username}`;
+
+    } else if (platform === "instagram") {
+      const r = await fetch(
+        `https://graph.facebook.com/v18.0/${creds.user_id}?fields=id,name,username&access_token=${creds.access_token}`
+      );
+      const d = await r.json() as { id?: string; name?: string; username?: string; error?: { message: string } };
+      if (d.error) throw new Error(d.error.message);
+      info = `Аккаунт: ${d.username ? "@" + d.username : d.name ?? d.id}`;
+
+    } else if (platform === "facebook") {
+      const r = await fetch(
+        `https://graph.facebook.com/v18.0/${creds.page_id}?fields=id,name&access_token=${creds.page_access_token}`
+      );
+      const d = await r.json() as { id?: string; name?: string; error?: { message: string } };
+      if (d.error) throw new Error(d.error.message);
+      info = `Страница: ${d.name ?? d.id}`;
+
+    } else {
+      throw new Error("Unknown platform");
+    }
+
+    res.json({ ok: true, info, error: null });
+  } catch (e) {
+    res.json({ ok: false, info: null, error: String(e).replace(/^Error:\s*/, "") });
+  }
+});
+
 export default router;
 export { PLATFORM_KEYS };

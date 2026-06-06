@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  Wifi,
+  WifiOff,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
@@ -119,6 +121,12 @@ async function deleteSettings(platform: string): Promise<void> {
   await fetch(`/api/platform-settings/${platform}`, { method: "DELETE" });
 }
 
+async function testConnection(platform: string): Promise<{ ok: boolean; info: string | null; error: string | null }> {
+  const r = await fetch(`/api/platform-settings/${platform}/test`, { method: "POST" });
+  if (!r.ok) throw new Error("Server error");
+  return r.json();
+}
+
 // ─── PlatformCard ────────────────────────────────────────────────
 function PlatformCard({ setting }: { setting: PlatformSetting }) {
   const meta = PLATFORMS_META[setting.platform];
@@ -128,12 +136,14 @@ function PlatformCard({ setting }: { setting: PlatformSetting }) {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+  const [testResult, setTestResult] = useState<{ ok: boolean; info: string | null; error: string | null } | null>(null);
 
   const saveMutation = useMutation({
     mutationFn: (creds: Record<string, string>) => saveSettings(setting.platform, creds),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["platform-settings"] });
       queryClient.invalidateQueries({ queryKey: ["platform-status"] });
+      setTestResult(null);
       toast({ description: `${meta.label} сохранено` });
     },
     onError: () => toast({ description: "Ошибка при сохранении", variant: "destructive" }),
@@ -145,8 +155,17 @@ function PlatformCard({ setting }: { setting: PlatformSetting }) {
       queryClient.invalidateQueries({ queryKey: ["platform-settings"] });
       queryClient.invalidateQueries({ queryKey: ["platform-status"] });
       setValues({});
+      setTestResult(null);
       toast({ description: `Данные ${meta.label} удалены` });
     },
+  });
+
+  const testMutation = useMutation({
+    mutationFn: () => testConnection(setting.platform),
+    onSuccess: (data) => {
+      setTestResult(data);
+    },
+    onError: () => setTestResult({ ok: false, info: null, error: "Ошибка сервера при проверке" }),
   });
 
   const handleOpen = () => {
@@ -156,6 +175,7 @@ function PlatformCard({ setting }: { setting: PlatformSetting }) {
         initial[f.key] = setting.credentials[f.key] ?? "";
       });
       setValues(initial);
+      setTestResult(null);
     }
     setOpen((v) => !v);
   };
@@ -278,6 +298,35 @@ function PlatformCard({ setting }: { setting: PlatformSetting }) {
                 })}
               </div>
 
+              {/* Test result banner */}
+              <AnimatePresence>
+                {testResult && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, height: 0 }}
+                    animate={{ opacity: 1, y: 0, height: "auto" }}
+                    exit={{ opacity: 0, y: -6, height: 0 }}
+                    transition={{ duration: 0.18 }}
+                    className={`rounded-xl px-3 py-2.5 flex items-start gap-2 ${
+                      testResult.ok
+                        ? "bg-green-50 border border-green-200"
+                        : "bg-red-50 border border-red-200"
+                    }`}
+                  >
+                    {testResult.ok
+                      ? <Wifi size={15} className="text-green-600 flex-shrink-0 mt-0.5" />
+                      : <WifiOff size={15} className="text-red-500 flex-shrink-0 mt-0.5" />}
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-xs font-semibold ${testResult.ok ? "text-green-800" : "text-red-700"}`}>
+                        {testResult.ok ? "Соединение установлено" : "Ошибка соединения"}
+                      </p>
+                      <p className={`text-xs mt-0.5 break-words ${testResult.ok ? "text-green-700" : "text-red-600"}`}>
+                        {testResult.ok ? testResult.info : testResult.error}
+                      </p>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
               {/* Actions */}
               <div className="flex gap-2 pt-1">
                 <button
@@ -294,8 +343,31 @@ function PlatformCard({ setting }: { setting: PlatformSetting }) {
                 </button>
                 {setting.configured && (
                   <button
+                    onClick={() => testMutation.mutate()}
+                    disabled={testMutation.isPending}
+                    title="Проверить соединение"
+                    className={`w-11 h-11 flex items-center justify-center rounded-xl active:scale-90 transition-all disabled:opacity-60 ${
+                      testResult === null
+                        ? "bg-secondary text-muted-foreground"
+                        : testResult.ok
+                          ? "bg-green-100 text-green-600"
+                          : "bg-red-50 text-red-500"
+                    }`}
+                  >
+                    {testMutation.isPending
+                      ? <Loader2 size={15} className="animate-spin" />
+                      : testResult?.ok
+                        ? <Wifi size={15} />
+                        : testResult?.ok === false
+                          ? <WifiOff size={15} />
+                          : <Wifi size={15} />}
+                  </button>
+                )}
+                {setting.configured && (
+                  <button
                     onClick={handleDelete}
                     disabled={deleteMutation.isPending}
+                    title="Удалить ключи"
                     className="w-11 h-11 flex items-center justify-center bg-red-50 text-red-500 rounded-xl active:scale-90 transition-transform disabled:opacity-60"
                   >
                     {deleteMutation.isPending ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}

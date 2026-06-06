@@ -3,20 +3,30 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Painting Tracker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: categories
+    description: Category management
+  - name: items
+    description: Item management
+  - name: listings
+    description: Platform listings
+  - name: metrics
+    description: Engagement metrics
+  - name: comments
+    description: Comments feed
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +34,334 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /categories:
+    get:
+      operationId: listCategories
+      tags: [categories]
+      summary: List all categories
+      responses:
+        "200":
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+    post:
+      operationId: createCategory
+      tags: [categories]
+      summary: Create a new category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /categories/{id}:
+    get:
+      operationId: getCategory
+      tags: [categories]
+      summary: Get category by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "404":
+          description: Not found
+    put:
+      operationId: updateCategory
+      tags: [categories]
+      summary: Update a category
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryUpdate"
+      responses:
+        "200":
+          description: Updated category
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteCategory
+      tags: [categories]
+      summary: Delete a category and all its items
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /items:
+    get:
+      operationId: listItems
+      tags: [items]
+      summary: List items with optional filters
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ItemStatus"
+        - name: categoryId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Item"
+    post:
+      operationId: createItem
+      tags: [items]
+      summary: Create a new item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /items/{id}:
+    get:
+      operationId: getItem
+      tags: [items]
+      summary: Get item by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Item with listings and metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ItemDetail"
+        "404":
+          description: Not found
+    put:
+      operationId: updateItem
+      tags: [items]
+      summary: Update an item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemUpdate"
+      responses:
+        "200":
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          description: Validation error
+    delete:
+      operationId: deleteItem
+      tags: [items]
+      summary: Delete an item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+
+  /items/{id}/publish:
+    post:
+      operationId: publishItem
+      tags: [listings]
+      summary: Publish item to selected platforms
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishRequest"
+      responses:
+        "200":
+          description: Publish results per platform
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublishResult"
+        "400":
+          description: Invalid platform for category
+
+  /items/{id}/metrics:
+    get:
+      operationId: getItemMetrics
+      tags: [metrics]
+      summary: Get metrics for all active listings of an item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Metrics per platform
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformMetrics"
+
+  /items/{id}/metrics/refresh:
+    post:
+      operationId: refreshItemMetrics
+      tags: [metrics]
+      summary: Manually refresh metrics for an item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Refreshed metrics
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlatformMetrics"
+
+  /comments:
+    get:
+      operationId: listComments
+      tags: [comments]
+      summary: List all comments sorted by timestamp descending
+      responses:
+        "200":
+          description: List of comments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Comment"
+
+  /comments/{id}/read:
+    put:
+      operationId: markCommentRead
+      tags: [comments]
+      summary: Mark a comment as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Updated comment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+
+  /stats/summary:
+    get:
+      operationId: getStatsSummary
+      tags: [items]
+      summary: Get dashboard summary stats
+      responses:
+        "200":
+          description: Summary statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatsSummary"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +372,288 @@ components:
       required:
         - status
 
+    Platform:
+      type: string
+      enum: [avito, artmajeur, vk, telegram, instagram, facebook]
+
+    ItemStatus:
+      type: string
+      enum: [on-sale, sold, finished]
+
+    Category:
+      type: object
+      required: [id, name, allowedPlatforms, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        allowedPlatforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/Platform"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CategoryInput:
+      type: object
+      required: [name, allowedPlatforms]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        allowedPlatforms:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Platform"
+
+    CategoryUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        allowedPlatforms:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Platform"
+
+    Item:
+      type: object
+      required: [id, name, price, status, categoryId, categoryName, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        price:
+          type: number
+        gallery:
+          type: ["string", "null"]
+        imageUrl:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/ItemStatus"
+        categoryId:
+          type: string
+        categoryName:
+          type: string
+        allowedPlatforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/Platform"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ItemDetail:
+      type: object
+      required: [id, name, price, status, categoryId, categoryName, allowedPlatforms, listings, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        price:
+          type: number
+        gallery:
+          type: ["string", "null"]
+        imageUrl:
+          type: ["string", "null"]
+        status:
+          $ref: "#/components/schemas/ItemStatus"
+        categoryId:
+          type: string
+        categoryName:
+          type: string
+        allowedPlatforms:
+          type: array
+          items:
+            $ref: "#/components/schemas/Platform"
+        listings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Listing"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ItemInput:
+      type: object
+      required: [name, price, status, categoryId]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        price:
+          type: number
+          exclusiveMinimum: 0
+        gallery:
+          type: string
+        status:
+          $ref: "#/components/schemas/ItemStatus"
+        categoryId:
+          type: string
+        imageBase64:
+          type: string
+
+    ItemUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        price:
+          type: number
+          exclusiveMinimum: 0
+        gallery:
+          type: string
+        status:
+          $ref: "#/components/schemas/ItemStatus"
+        categoryId:
+          type: string
+        imageBase64:
+          type: string
+
+    Listing:
+      type: object
+      required: [id, platform, active, createdAt]
+      properties:
+        id:
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        externalId:
+          type: ["string", "null"]
+        url:
+          type: ["string", "null"]
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    PublishRequest:
+      type: object
+      required: [platforms]
+      properties:
+        platforms:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/Platform"
+
+    PublishResult:
+      type: object
+      required: [platform, success]
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        success:
+          type: boolean
+        listingId:
+          type: ["string", "null"]
+        url:
+          type: ["string", "null"]
+        error:
+          type: ["string", "null"]
+
+    PlatformMetrics:
+      type: object
+      required: [platform, views, likes]
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        listingId:
+          type: string
+        views:
+          type: integer
+        likes:
+          type: integer
+        fetchedAt:
+          type: ["string", "null"]
+          format: date-time
+
+    Comment:
+      type: object
+      required: [id, platform, text, timestamp, read, createdAt]
+      properties:
+        id:
+          type: string
+        listingId:
+          type: string
+        itemId:
+          type: string
+        itemName:
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        commenterName:
+          type: ["string", "null"]
+        externalId:
+          type: string
+        text:
+          type: string
+        url:
+          type: ["string", "null"]
+        timestamp:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    StatsSummary:
+      type: object
+      required: [totalItems, byStatus, totalListings, unreadComments]
+      properties:
+        totalItems:
+          type: integer
+        byStatus:
+          type: object
+          properties:
+            on-sale:
+              type: integer
+            sold:
+              type: integer
+            finished:
+              type: integer
+          required: [on-sale, sold, finished]
+        totalListings:
+          type: integer
+        unreadComments:
+          type: integer
+        totalViews:
+          type: integer
+        totalLikes:
+          type: integer
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        details:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string

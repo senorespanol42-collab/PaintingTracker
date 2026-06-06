@@ -1,10 +1,11 @@
-# [Project name]
+# Painting Tracker
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A Telegram Mini App for painters to manage artworks across categories, publish to 6 platforms, and track metrics. Full Russian UI with blue MD3-style theme.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/api-server run dev` — run the API server (port 8080)
+- `pnpm --filter @workspace/painting-tracker run dev` — run the frontend (port 24154, preview at `/`)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
@@ -16,21 +17,34 @@ _Replace the heading above with the project's name, and this line with one sente
 - pnpm workspaces, Node.js 24, TypeScript 5.9
 - API: Express 5
 - DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
+- Validation: Zod (`import { z } from "zod"` — NOT `zod/v4`), `drizzle-zod`
 - API codegen: Orval (from OpenAPI spec)
 - Build: esbuild (CJS bundle)
+- Frontend: React + Vite + Wouter + TanStack Query + shadcn/ui
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `lib/api-spec/openapi.yaml` — OpenAPI spec (source of truth for all API contracts)
+- `lib/db/src/schema/index.ts` — Drizzle DB schema (categories, items, listings, metrics, comments)
+- `lib/api-client-react/src/generated/api.ts` — generated TanStack Query hooks (do not edit)
+- `artifacts/api-server/src/routes/` — Express route handlers
+- `artifacts/painting-tracker/src/` — React frontend (pages + components)
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- **Contract-first API**: OpenAPI spec → Orval codegen → typed React hooks. Never write fetch calls manually.
+- **Zod in server code**: Use `import { z } from "zod"` — `zod/v4` import path fails with esbuild bundler.
+- **Image storage**: `artifacts/api-server/data/images/{itemId}/{filename}`, served at `/api/images/{itemId}/{filename}`.
+- **Status guard**: `finished` status is permanent — server blocks transitions away from it.
+- **Platforms per category**: Each category defines which of the 6 platforms are allowed for publishing.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- **Catalog**: Browse and filter artworks by status/category; quick stats bar; add new works
+- **Item detail**: View/edit artwork, change status (on-sale/sold/finished), publish to platforms, view metrics
+- **Publishing**: Multi-select platform flow with results and retry for failures
+- **Categories**: Manage categories and their allowed platforms (6: Авито, АртМажер, ВКонтакте, Telegram, Инстаграм, Фейсбук)
+- **Comment feed**: Aggregated comments from all platforms with unread indicator
 
 ## User preferences
 
@@ -38,7 +52,10 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- **Zod import**: Always `import { z } from "zod"` in server/api-server code. Never `import { z } from "zod/v4"`.
+- **API client hooks**: Use `getListItemsQueryKey()` etc. for cache invalidation, not string arrays.
+- **Status transitions**: Server-side guard: `finished → *` is blocked. Confirm dialog required before setting `finished`.
+- **Seed data**: DB seeded with 2 categories ("Картины", "Сумки"), 3 items, and 2 sample comments.
 
 ## Pointers
 

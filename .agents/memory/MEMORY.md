@@ -1,0 +1,2 @@
+- [Zod server import](zod-server-import.md) — use `import { z } from "zod"` in api-server; `zod/v4` path fails with esbuild bundler.
+- [Painting Tracker stack](painting-tracker-stack.md) — key files and architecture decisions for this project.

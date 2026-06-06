@@ -5,6 +5,7 @@ import itemsRouter from "./items";
 import commentsRouter from "./comments";
 import statsRouter from "./stats";
 import platformStatusRouter from "./platform-status";
+import platformSettingsRouter from "./platform-settings";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use("/items", itemsRouter);
 router.use("/comments", commentsRouter);
 router.use("/stats", statsRouter);
 router.use("/platform-status", platformStatusRouter);
+router.use("/platform-settings", platformSettingsRouter);
 
 export default router;

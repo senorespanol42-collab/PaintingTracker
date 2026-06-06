@@ -1,5 +1,8 @@
 import fs from "fs/promises";
 import path from "path";
+import { db } from "@workspace/db";
+import { platformSettingsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 export interface PublishResult {
   platform: string;
@@ -20,6 +23,14 @@ export interface ItemData {
 const workspaceRoot = process.cwd().endsWith(path.join("artifacts", "api-server"))
   ? path.resolve(process.cwd(), "../..")
   : process.cwd();
+
+async function getCreds(platform: string): Promise<Record<string, string>> {
+  const [row] = await db
+    .select()
+    .from(platformSettingsTable)
+    .where(eq(platformSettingsTable.platform, platform));
+  return (row?.credentials as Record<string, string>) ?? {};
+}
 
 async function getImageBuffer(itemId: string): Promise<{ buffer: Buffer; ext: string } | null> {
   const dir = path.resolve(workspaceRoot, "artifacts/api-server/data/images", itemId);
@@ -43,7 +54,11 @@ function getPublicImageUrl(item: ItemData): string | null {
 }
 
 function formatCaption(item: ItemData): string {
-  const price = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 }).format(item.price);
+  const price = new Intl.NumberFormat("ru-RU", {
+    style: "currency",
+    currency: "RUB",
+    maximumFractionDigits: 0,
+  }).format(item.price);
   const lines = [`🎨 ${item.name}`, `💰 ${price}`, `📦 ${item.categoryName}`];
   if (item.gallery) lines.push(`📍 ${item.gallery}`);
   return lines.join("\n");
@@ -53,10 +68,11 @@ function formatCaption(item: ItemData): string {
 // TELEGRAM
 // ────────────────────────────────────────────────
 export async function publishToTelegram(item: ItemData): Promise<PublishResult> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const channelId = process.env.TELEGRAM_CHANNEL_ID;
+  const creds = await getCreds("telegram");
+  const token = creds.bot_token;
+  const channelId = creds.channel_id;
   if (!token || !channelId) {
-    return { platform: "telegram", success: false, url: null, error: "Не настроено: установите TELEGRAM_BOT_TOKEN и TELEGRAM_CHANNEL_ID" };
+    return { platform: "telegram", success: false, url: null, error: "Не настроено: заполните Bot Token и Channel ID в настройках" };
   }
 
   const caption = formatCaption(item);
@@ -85,7 +101,6 @@ export async function publishToTelegram(item: ItemData): Promise<PublishResult> 
       if (!data.ok) throw new Error(data.description ?? "Telegram API error");
       messageId = data.result!.message_id;
     }
-
     const channelSlug = channelId.startsWith("@") ? channelId.slice(1) : channelId;
     const url = `https://t.me/${channelSlug}/${messageId}`;
     return { platform: "telegram", success: true, url, error: null };
@@ -98,10 +113,11 @@ export async function publishToTelegram(item: ItemData): Promise<PublishResult> 
 // VKONTAKTE
 // ────────────────────────────────────────────────
 export async function publishToVK(item: ItemData): Promise<PublishResult> {
-  const token = process.env.VK_ACCESS_TOKEN;
-  const groupId = process.env.VK_GROUP_ID;
+  const creds = await getCreds("vk");
+  const token = creds.access_token;
+  const groupId = creds.group_id;
   if (!token || !groupId) {
-    return { platform: "vk", success: false, url: null, error: "Не настроено: установите VK_ACCESS_TOKEN и VK_GROUP_ID" };
+    return { platform: "vk", success: false, url: null, error: "Не настроено: заполните Access Token и Group ID в настройках" };
   }
 
   const message = formatCaption(item);
@@ -155,11 +171,12 @@ export async function publishToVK(item: ItemData): Promise<PublishResult> {
 // AVITO
 // ────────────────────────────────────────────────
 export async function publishToAvito(item: ItemData): Promise<PublishResult> {
-  const clientId = process.env.AVITO_CLIENT_ID;
-  const clientSecret = process.env.AVITO_CLIENT_SECRET;
-  const userId = process.env.AVITO_USER_ID;
+  const creds = await getCreds("avito");
+  const clientId = creds.client_id;
+  const clientSecret = creds.client_secret;
+  const userId = creds.user_id;
   if (!clientId || !clientSecret || !userId) {
-    return { platform: "avito", success: false, url: null, error: "Не настроено: установите AVITO_CLIENT_ID, AVITO_CLIENT_SECRET, AVITO_USER_ID" };
+    return { platform: "avito", success: false, url: null, error: "Не настроено: заполните данные Avito в настройках" };
   }
 
   try {
@@ -170,29 +187,26 @@ export async function publishToAvito(item: ItemData): Promise<PublishResult> {
     });
     const tokenData = await tokenRes.json() as { access_token?: string; error?: string; error_description?: string };
     if (!tokenData.access_token) throw new Error(tokenData.error_description ?? tokenData.error ?? "Avito auth failed");
-    const accessToken = tokenData.access_token;
 
-    const price = Math.round(item.price);
     const body = {
       category: { id: 84 },
       title: item.name,
       description: formatCaption(item),
-      price,
+      price: Math.round(item.price),
       address: item.gallery ?? "Москва",
       contact: { phone: { show: true } },
     };
 
     const itemRes = await fetch(`https://api.avito.ru/core/v1/accounts/${userId}/items`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${tokenData.access_token}` },
       body: JSON.stringify(body),
     });
-    const itemData = await itemRes.json() as { id?: number; status?: string; url?: string; errors?: Array<{ message: string }> };
-    if (itemData.errors && itemData.errors.length > 0) throw new Error(itemData.errors.map((e) => e.message).join(", "));
-    if (!itemData.id) throw new Error(`Avito вернул: ${JSON.stringify(itemData)}`);
+    const itemData = await itemRes.json() as { id?: number; url?: string; errors?: Array<{ message: string }> };
+    if (itemData.errors?.length) throw new Error(itemData.errors.map((e) => e.message).join(", "));
+    if (!itemData.id) throw new Error(`Avito: ${JSON.stringify(itemData)}`);
 
-    const url = itemData.url ?? `https://www.avito.ru/profile/${userId}/active`;
-    return { platform: "avito", success: true, url, error: null };
+    return { platform: "avito", success: true, url: itemData.url ?? `https://www.avito.ru/profile/${userId}/active`, error: null };
   } catch (e) {
     return { platform: "avito", success: false, url: null, error: String(e) };
   }
@@ -202,20 +216,19 @@ export async function publishToAvito(item: ItemData): Promise<PublishResult> {
 // ARTMAJEUR
 // ────────────────────────────────────────────────
 export async function publishToArtMajeur(item: ItemData): Promise<PublishResult> {
-  const username = process.env.ARTMAJEUR_USERNAME;
-  const apiKey = process.env.ARTMAJEUR_API_KEY;
-  const artistId = process.env.ARTMAJEUR_ARTIST_ID;
+  const creds = await getCreds("artmajeur");
+  const username = creds.username;
+  const apiKey = creds.api_key;
+  const artistId = creds.artist_id;
   if (!username || !apiKey || !artistId) {
-    return { platform: "artmajeur", success: false, url: null, error: "Не настроено: установите ARTMAJEUR_USERNAME, ARTMAJEUR_API_KEY, ARTMAJEUR_ARTIST_ID" };
+    return { platform: "artmajeur", success: false, url: null, error: "Не настроено: заполните данные ArtMajeur в настройках" };
   }
 
   try {
     const credentials = Buffer.from(`${username}:${apiKey}`).toString("base64");
-    const price = Math.round(item.price / 90);
-
     const form = new FormData();
     form.append("artwork[title]", item.name);
-    form.append("artwork[price]", String(price));
+    form.append("artwork[price]", String(Math.round(item.price / 90)));
     form.append("artwork[currency]", "EUR");
     form.append("artwork[description]", item.gallery ?? item.categoryName);
     form.append("artwork[mediumId]", "1");
@@ -233,13 +246,9 @@ export async function publishToArtMajeur(item: ItemData): Promise<PublishResult>
       headers: { Authorization: `Basic ${credentials}` },
       body: form,
     });
-
     const data = await r.json() as { id?: number; name_url?: string; errors?: Record<string, string[]> };
-    if (data.errors) {
-      const msgs = Object.values(data.errors).flat().join(", ");
-      throw new Error(msgs);
-    }
-    if (!data.id) throw new Error(`ArtMajeur вернул: ${JSON.stringify(data)}`);
+    if (data.errors) throw new Error(Object.values(data.errors).flat().join(", "));
+    if (!data.id) throw new Error(`ArtMajeur: ${JSON.stringify(data)}`);
 
     const url = data.name_url
       ? `https://www.artmajeur.com/${username}/art-gallery/null/${data.id}/${data.name_url}`
@@ -254,27 +263,25 @@ export async function publishToArtMajeur(item: ItemData): Promise<PublishResult>
 // INSTAGRAM
 // ────────────────────────────────────────────────
 export async function publishToInstagram(item: ItemData): Promise<PublishResult> {
-  const accessToken = process.env.INSTAGRAM_ACCESS_TOKEN;
-  const userId = process.env.INSTAGRAM_USER_ID;
+  const creds = await getCreds("instagram");
+  const accessToken = creds.access_token;
+  const userId = creds.user_id;
   if (!accessToken || !userId) {
-    return { platform: "instagram", success: false, url: null, error: "Не настроено: установите INSTAGRAM_ACCESS_TOKEN и INSTAGRAM_USER_ID" };
+    return { platform: "instagram", success: false, url: null, error: "Не настроено: заполните данные Instagram в настройках" };
   }
 
   const imageUrl = getPublicImageUrl(item);
   if (!imageUrl) {
-    return { platform: "instagram", success: false, url: null, error: "Для Instagram нужно изображение товара и настроенный домен (REPLIT_DEV_DOMAIN)" };
+    return { platform: "instagram", success: false, url: null, error: "Для Instagram нужно загрузить фото товара" };
   }
-
-  const caption = formatCaption(item);
 
   try {
     const containerRes = await fetch(
-      `https://graph.facebook.com/v18.0/${userId}/media?image_url=${encodeURIComponent(imageUrl)}&caption=${encodeURIComponent(caption)}&access_token=${accessToken}`,
+      `https://graph.facebook.com/v18.0/${userId}/media?image_url=${encodeURIComponent(imageUrl)}&caption=${encodeURIComponent(formatCaption(item))}&access_token=${accessToken}`,
       { method: "POST" }
     );
     const containerData = await containerRes.json() as { id?: string; error?: { message: string } };
     if (containerData.error) throw new Error(containerData.error.message);
-    if (!containerData.id) throw new Error("Не удалось создать медиа-контейнер Instagram");
 
     await new Promise((r) => setTimeout(r, 2000));
 
@@ -285,8 +292,7 @@ export async function publishToInstagram(item: ItemData): Promise<PublishResult>
     const publishData = await publishRes.json() as { id?: string; error?: { message: string } };
     if (publishData.error) throw new Error(publishData.error.message);
 
-    const url = `https://www.instagram.com/p/${publishData.id}/`;
-    return { platform: "instagram", success: true, url, error: null };
+    return { platform: "instagram", success: true, url: `https://www.instagram.com/p/${publishData.id}/`, error: null };
   } catch (e) {
     return { platform: "instagram", success: false, url: null, error: String(e) };
   }
@@ -296,10 +302,11 @@ export async function publishToInstagram(item: ItemData): Promise<PublishResult>
 // FACEBOOK
 // ────────────────────────────────────────────────
 export async function publishToFacebook(item: ItemData): Promise<PublishResult> {
-  const accessToken = process.env.FACEBOOK_PAGE_ACCESS_TOKEN;
-  const pageId = process.env.FACEBOOK_PAGE_ID;
+  const creds = await getCreds("facebook");
+  const accessToken = creds.page_access_token;
+  const pageId = creds.page_id;
   if (!accessToken || !pageId) {
-    return { platform: "facebook", success: false, url: null, error: "Не настроено: установите FACEBOOK_PAGE_ACCESS_TOKEN и FACEBOOK_PAGE_ID" };
+    return { platform: "facebook", success: false, url: null, error: "Не настроено: заполните данные Facebook в настройках" };
   }
 
   const message = formatCaption(item);
@@ -307,7 +314,6 @@ export async function publishToFacebook(item: ItemData): Promise<PublishResult> 
 
   try {
     let postId: string;
-
     if (imageUrl) {
       const r = await fetch(`https://graph.facebook.com/v18.0/${pageId}/photos`, {
         method: "POST",
@@ -330,61 +336,33 @@ export async function publishToFacebook(item: ItemData): Promise<PublishResult> 
 
     const parts = postId.split("_");
     const numericPostId = parts[parts.length - 1];
-    const url = `https://www.facebook.com/${pageId}/posts/${numericPostId}`;
-    return { platform: "facebook", success: true, url, error: null };
+    return { platform: "facebook", success: true, url: `https://www.facebook.com/${pageId}/posts/${numericPostId}`, error: null };
   } catch (e) {
     return { platform: "facebook", success: false, url: null, error: String(e) };
   }
 }
 
 // ────────────────────────────────────────────────
-// PLATFORM STATUS
+// PLATFORM STATUS (from DB)
 // ────────────────────────────────────────────────
-export function getPlatformStatus(): Record<string, { configured: boolean; missing: string[] }> {
-  return {
-    telegram: {
-      configured: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHANNEL_ID),
-      missing: [
-        ...(!process.env.TELEGRAM_BOT_TOKEN ? ["TELEGRAM_BOT_TOKEN"] : []),
-        ...(!process.env.TELEGRAM_CHANNEL_ID ? ["TELEGRAM_CHANNEL_ID"] : []),
-      ],
-    },
-    vk: {
-      configured: !!(process.env.VK_ACCESS_TOKEN && process.env.VK_GROUP_ID),
-      missing: [
-        ...(!process.env.VK_ACCESS_TOKEN ? ["VK_ACCESS_TOKEN"] : []),
-        ...(!process.env.VK_GROUP_ID ? ["VK_GROUP_ID"] : []),
-      ],
-    },
-    avito: {
-      configured: !!(process.env.AVITO_CLIENT_ID && process.env.AVITO_CLIENT_SECRET && process.env.AVITO_USER_ID),
-      missing: [
-        ...(!process.env.AVITO_CLIENT_ID ? ["AVITO_CLIENT_ID"] : []),
-        ...(!process.env.AVITO_CLIENT_SECRET ? ["AVITO_CLIENT_SECRET"] : []),
-        ...(!process.env.AVITO_USER_ID ? ["AVITO_USER_ID"] : []),
-      ],
-    },
-    artmajeur: {
-      configured: !!(process.env.ARTMAJEUR_USERNAME && process.env.ARTMAJEUR_API_KEY && process.env.ARTMAJEUR_ARTIST_ID),
-      missing: [
-        ...(!process.env.ARTMAJEUR_USERNAME ? ["ARTMAJEUR_USERNAME"] : []),
-        ...(!process.env.ARTMAJEUR_API_KEY ? ["ARTMAJEUR_API_KEY"] : []),
-        ...(!process.env.ARTMAJEUR_ARTIST_ID ? ["ARTMAJEUR_ARTIST_ID"] : []),
-      ],
-    },
-    instagram: {
-      configured: !!(process.env.INSTAGRAM_ACCESS_TOKEN && process.env.INSTAGRAM_USER_ID),
-      missing: [
-        ...(!process.env.INSTAGRAM_ACCESS_TOKEN ? ["INSTAGRAM_ACCESS_TOKEN"] : []),
-        ...(!process.env.INSTAGRAM_USER_ID ? ["INSTAGRAM_USER_ID"] : []),
-      ],
-    },
-    facebook: {
-      configured: !!(process.env.FACEBOOK_PAGE_ACCESS_TOKEN && process.env.FACEBOOK_PAGE_ID),
-      missing: [
-        ...(!process.env.FACEBOOK_PAGE_ACCESS_TOKEN ? ["FACEBOOK_PAGE_ACCESS_TOKEN"] : []),
-        ...(!process.env.FACEBOOK_PAGE_ID ? ["FACEBOOK_PAGE_ID"] : []),
-      ],
-    },
+export async function getPlatformStatus(): Promise<Record<string, { configured: boolean; missing: string[] }>> {
+  const PLATFORM_REQUIRED: Record<string, string[]> = {
+    telegram: ["bot_token", "channel_id"],
+    vk: ["access_token", "group_id"],
+    avito: ["client_id", "client_secret", "user_id"],
+    artmajeur: ["username", "api_key", "artist_id"],
+    instagram: ["access_token", "user_id"],
+    facebook: ["page_access_token", "page_id"],
   };
+
+  const rows = await db.select().from(platformSettingsTable);
+  const byPlatform = Object.fromEntries(rows.map((r) => [r.platform, r.credentials as Record<string, string>]));
+
+  return Object.fromEntries(
+    Object.entries(PLATFORM_REQUIRED).map(([platform, keys]) => {
+      const creds = byPlatform[platform] ?? {};
+      const missing = keys.filter((k) => !creds[k]);
+      return [platform, { configured: missing.length === 0, missing }];
+    })
+  );
 }

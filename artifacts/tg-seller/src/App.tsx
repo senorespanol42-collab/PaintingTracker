@@ -10,8 +10,9 @@ import ItemDetail from "@/pages/ItemDetail";
 import Categories from "@/pages/Categories";
 import Comments from "@/pages/Comments";
 import Publish from "@/pages/Publish";
+import Settings from "@/pages/Settings";
 import { useGetStatsSummary } from "@workspace/api-client-react";
-import { LayoutGrid, Package, MessageCircle, FolderOpen } from "lucide-react";
+import { LayoutGrid, Package, MessageCircle, Settings2 } from "lucide-react";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -20,8 +21,8 @@ const queryClient = new QueryClient({
 const NAV_ITEMS = [
   { href: "/", label: "Главная", icon: LayoutGrid },
   { href: "/catalog", label: "Каталог", icon: Package },
-  { href: "/categories", label: "Категории", icon: FolderOpen },
   { href: "/comments", label: "Отзывы", icon: MessageCircle },
+  { href: "/settings", label: "Настройки", icon: Settings2 },
 ];
 
 function BottomNav() {
@@ -93,7 +94,7 @@ function AnimatedRoute({ component: Component }: { component: React.ComponentTyp
 
 function AppRouter() {
   const [loc] = useLocation();
-  const isFormPage = loc.startsWith("/catalog/new") || loc.startsWith("/publish/") || (loc.startsWith("/catalog/") && loc.endsWith("/edit"));
+  const isFormPage = loc.startsWith("/catalog/new") || loc.startsWith("/publish/") || (loc.startsWith("/catalog/") && loc.endsWith("/edit")) || loc.startsWith("/categories");
   return (
     <>
       <AnimatePresence mode="wait">
@@ -106,6 +107,7 @@ function AppRouter() {
           <Route path="/categories" component={() => <AnimatedRoute component={Categories} />} />
           <Route path="/comments" component={() => <AnimatedRoute component={Comments} />} />
           <Route path="/publish/:id" component={() => <AnimatedRoute component={Publish} />} />
+          <Route path="/settings" component={() => <AnimatedRoute component={Settings} />} />
           <Route component={NotFound} />
         </Switch>
       </AnimatePresence>

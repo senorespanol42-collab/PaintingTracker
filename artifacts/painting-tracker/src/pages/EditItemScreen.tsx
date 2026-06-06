@@ -4,26 +4,23 @@ import { ArrowLeft } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  useGetItem,
-  useUpdateItem,
-  getListItemsQueryKey,
-  getGetItemQueryKey,
-  getGetStatsSummaryQueryKey,
+  useGetItem, useUpdateItem,
+  getListItemsQueryKey, getGetItemQueryKey, getGetStatsSummaryQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { ItemFormFields, itemFormSchema, type ItemFormData } from "./ItemFormFields";
+import { ItemFormFields } from "./ItemFormFields";
+import { itemFormSchema, type ItemFormData } from "./itemFormSchema";
 
 export default function EditItemScreen() {
-  const params = useParams<{ id: string }>();
+  const params      = useParams<{ id: string }>();
   const [, navigate] = useLocation();
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
+  const queryClient  = useQueryClient();
+  const { toast }    = useToast();
 
   const { data: item, isLoading } = useGetItem(params.id, {
-    query: { enabled: !!params.id, queryKey: getGetItemQueryKey(params.id) },
+    query: { queryKey: getGetItemQueryKey(params.id) },
   });
 
   const form = useForm<ItemFormData>({
@@ -53,7 +50,7 @@ export default function EditItemScreen() {
         toast({ title: "Работа обновлена" });
         navigate(`/items/${params.id}`);
       },
-      onError: () => toast({ title: "Ошибка при обновлении работы", variant: "destructive" }),
+      onError: () => toast({ title: "Ошибка при обновлении", variant: "destructive" }),
     },
   });
 
@@ -74,37 +71,50 @@ export default function EditItemScreen() {
   if (isLoading) {
     return (
       <div className="p-4 space-y-4">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-48 w-full" />
+        <Skeleton className="h-14 w-full rounded-2xl" />
+        <Skeleton className="h-14 w-full rounded-2xl" />
+        <Skeleton className="h-48 w-full rounded-2xl" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-card">
-        <button data-testid="button-back" onClick={() => navigate(`/items/${params.id}`)} className="p-1">
-          <ArrowLeft size={20} />
+    <div className="flex flex-col h-full overflow-hidden">
+      {/* Top Bar */}
+      <div
+        className="flex-shrink-0 flex items-center gap-1 px-2 h-14"
+        style={{ background: "hsl(var(--md-surface-2))" }}
+      >
+        <button
+          data-testid="button-back"
+          onClick={() => navigate(`/items/${params.id}`)}
+          className="w-10 h-10 flex items-center justify-center rounded-full md-ripple flex-shrink-0"
+          style={{ color: "hsl(var(--md-on-surface-variant))" }}
+        >
+          <ArrowLeft size={22} />
         </button>
-        <h1 className="font-semibold text-lg">Редактировать</h1>
+        <h1 className="font-semibold text-lg px-1 flex-1" style={{ color: "hsl(var(--md-on-surface))" }}>
+          Редактировать
+        </h1>
       </div>
+      <div className="h-px flex-shrink-0" style={{ background: "hsl(var(--md-outline-variant))" }} />
 
-      <form onSubmit={form.handleSubmit(onSubmit)} className="flex-1 overflow-y-auto p-4 pb-8">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="flex-1 overflow-y-auto scrollbar-thin p-4">
         <ItemFormFields
           form={form}
           existingImageUrl={item?.imageUrl}
           disableStatus={item?.status === "finished"}
         />
-        <div className="mt-6">
-          <Button
+
+        <div className="pt-6 pb-4">
+          <button
             type="submit"
             data-testid="button-save-item"
-            className="w-full"
+            className="md-btn-filled w-full h-12 rounded-2xl text-base"
             disabled={updateItem.isPending}
           >
-            {updateItem.isPending ? "Сохранение..." : "Сохранить изменения"}
-          </Button>
+            {updateItem.isPending ? "Сохранение…" : "Сохранить изменения"}
+          </button>
         </div>
       </form>
     </div>

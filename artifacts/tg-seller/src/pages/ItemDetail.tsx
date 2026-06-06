@@ -190,7 +190,7 @@ export default function ItemDetail() {
             </Link>
             <button
               onClick={() => handleStatusChange(flow.next)}
-              disabled={currentStatus === "finished" || updateItem.isPending}
+              disabled={updateItem.isPending}
               className={`w-full py-3.5 rounded-2xl text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-50 ${flow.color}`}
             >
               <Tag size={16} />

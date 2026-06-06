@@ -28,7 +28,7 @@ export default function ItemForm() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { data: item, isLoading: itemLoading } = useGetItem(params.id ?? "", {
-    query: { enabled: isEdit },
+    query: { enabled: isEdit, queryKey: getGetItemQueryKey(params.id ?? "") },
   });
   const { data: categories = [], isLoading: catsLoading } = useListCategories();
   const createItem = useCreateItem();

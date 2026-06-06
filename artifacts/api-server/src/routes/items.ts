@@ -11,6 +11,14 @@ import { eq, and, sql } from "drizzle-orm";
 import { z } from "zod";
 import path from "path";
 import fs from "fs/promises";
+import {
+  publishToTelegram,
+  publishToVK,
+  publishToAvito,
+  publishToArtMajeur,
+  publishToInstagram,
+  publishToFacebook,
+} from "../lib/publishers";
 
 const router = Router();
 
@@ -229,17 +237,41 @@ router.post("/:id/publish", async (req, res): Promise<void> => {
     return;
   }
 
+  const enrichedItem = await enrichItem(item);
+  const itemData = {
+    id: item.id,
+    name: item.name,
+    price: parseFloat(item.price as string),
+    gallery: item.gallery ?? null,
+    categoryName: enrichedItem.categoryName,
+    imageUrl: item.imageUrl ?? null,
+  };
+
   const publishResults = await Promise.all(
     result.data.platforms.map(async (platform) => {
-      try {
-        const [listing] = await db
-          .insert(listingsTable)
-          .values({ itemId: item.id, platform, active: true })
-          .returning();
-        return { platform, success: true, listingId: listing.id, url: null, error: null };
-      } catch (err) {
-        return { platform, success: false, listingId: null, url: null, error: String(err) };
+      let apiResult: { success: boolean; url: string | null; error: string | null };
+      switch (platform) {
+        case "telegram":   apiResult = await publishToTelegram(itemData); break;
+        case "vk":         apiResult = await publishToVK(itemData); break;
+        case "avito":      apiResult = await publishToAvito(itemData); break;
+        case "artmajeur":  apiResult = await publishToArtMajeur(itemData); break;
+        case "instagram":  apiResult = await publishToInstagram(itemData); break;
+        case "facebook":   apiResult = await publishToFacebook(itemData); break;
+        default:           apiResult = { success: false, url: null, error: "Unknown platform" };
       }
+
+      if (apiResult.success) {
+        try {
+          const [listing] = await db
+            .insert(listingsTable)
+            .values({ itemId: item.id, platform, active: true, url: apiResult.url })
+            .returning();
+          return { platform, success: true, listingId: listing.id, url: apiResult.url, error: null };
+        } catch (err) {
+          return { platform, success: true, listingId: null, url: apiResult.url, error: null };
+        }
+      }
+      return { platform, success: false, listingId: null, url: null, error: apiResult.error };
     })
   );
 
